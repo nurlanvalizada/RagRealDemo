@@ -97,14 +97,19 @@
 
             <article class="answer">@answer.Answer</article>
 
-            @if (_citations.Count != 0)
+            var cited = Cited(answer);
+
+            @if (cited.Count != 0)
             {
                 <h4>Grounded in</h4>
-                @foreach (var citation in _citations)
+                @foreach (var candidate in cited)
                 {
                     <figure>
-                        <figcaption>@citation.FileName, p. @citation.PageNumber <span>distance @citation.Distance</span></figcaption>
-                        <blockquote>@citation.Excerpt</blockquote>
+                        <figcaption>
+                            @candidate.FileName, p. @candidate.PageNumber
+                            <span>distance @Number(candidate.Distance)</span>
+                        </figcaption>
+                        <blockquote>@candidate.Text</blockquote>
                     </figure>
                 }
             }
@@ -116,8 +121,11 @@
     [Parameter]
     public Guid? TraceId { get; set; }
 
+    /// <summary>Deep-links a step, so a particular moment can be linked to or presented from.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "stage")]
+    public int? Stage { get; set; }
+
     private List<TraceStage> _stages = [];
-    private List<Citation> _citations = [];
     private Projection? _projection;
     private string _question = "";
     private string? _error;
@@ -134,7 +142,7 @@
         {
             var trace = await Api.GetAskTraceAsync(id, CancellationToken.None);
             _stages = trace?.Stages.ToList() ?? [];
-            _selected = 0;
+            _selected = _stages.Count == 0 ? 0 : Math.Clamp(Stage ?? 0, 0, _stages.Count - 1);
         }
     }
 
@@ -143,7 +151,6 @@
         _running = true;
         _error = null;
         _stages = [];
-        _citations = [];
         _selected = 0;
 
         try
@@ -162,8 +169,9 @@
                         }
 
                         break;
-                    case AnswerUpdate.Citations citations:
-                        _citations = citations.Sources.ToList();
+                    case AnswerUpdate.Citations:
+                        // Citations are rendered from the trace's own searches, so the
+                        // streamed copy is not needed here. See Cited().
                         break;
                     case AnswerUpdate.Failed failure:
                         _error = failure.Message;
@@ -193,7 +201,6 @@
         try
         {
             _stages = (await Api.GetCannedTraceAsync("canned-ask-trace.json", CancellationToken.None)).ToList();
-            _citations = [];
             _projection = null;
             _selected = 0;
             _error = null;
@@ -205,6 +212,27 @@
     }
 
     private void OnStageSelected(int index) => _selected = index;
+
+    /// <summary>
+    /// Resolves the cited passages from the trace's own searches rather than from the live
+    /// stream, so a replayed run shows its evidence exactly as the original did. Without
+    /// this, every recorded question loses the part that proves it was grounded.
+    /// </summary>
+    private IReadOnlyList<TracedCandidate> Cited(AnswerStage answer)
+    {
+        var wanted = answer.CitedChunkIds.ToHashSet();
+
+        return _stages.OfType<ToolCallStage>()
+            .SelectMany(call => call.Candidates)
+            .Where(candidate => wanted.Contains(candidate.ChunkId))
+            .GroupBy(candidate => candidate.ChunkId)
+            .Select(group => group.OrderBy(candidate => candidate.Distance).First())
+            .OrderBy(candidate => candidate.Distance)
+            .ToList();
+    }
+
+    private static string Number(double value) =>
+        value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
 
     private static IReadOnlySet<Guid> AcceptedIds(ToolCallStage call) =>
         call.Candidates.Where(c => c.Accepted).Select(c => c.ChunkId).ToHashSet();

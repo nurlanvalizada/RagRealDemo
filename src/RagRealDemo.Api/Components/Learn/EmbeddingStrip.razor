@@ -4,14 +4,17 @@
     representation the search has to work with.
 *@
 
+@using System.Globalization
+
 <div class="embedding-strip">
     <div class="cells">
         @foreach (var value in Values)
         {
-            var magnitude = Math.Clamp(Math.Abs(value) / Peak, 0, 1);
+            @* Invariant culture: a comma decimal separator would make the colour invalid CSS. *@
+            var magnitude = Math.Clamp(Math.Abs(value) / Peak, 0, 1).ToString("0.##", CultureInfo.InvariantCulture);
             var colour = value >= 0
-                ? $"rgba(37, 99, 235, {magnitude.ToString("0.##")})"
-                : $"rgba(220, 38, 38, {magnitude.ToString("0.##")})";
+                ? $"rgba(37, 99, 235, {magnitude})"
+                : $"rgba(220, 38, 38, {magnitude})";
 
             <span class="cell" style="background-color: @colour" title="@value.ToString("0.0000")"></span>
         }

@@ -15,7 +15,7 @@
     --accepted: #137333;
     --rejected: #b3261e;
     --chunk-even: #dbeafe;
-    --chunk-odd: #e0f2fe;
+    --chunk-odd: #dcfce7;
     --chunk-overlap: #fde68a;
     --focus: #2563eb;
 }
@@ -446,7 +446,7 @@
 }
 
 .candidate.accepted .bar { background: var(--accepted); }
-.candidate.rejected .bar { background: #c9ccd1; }
+.candidate.rejected .bar { background: #e0a3a0; }
 
 .candidate.rejected .source,
 .candidate.rejected .excerpt {

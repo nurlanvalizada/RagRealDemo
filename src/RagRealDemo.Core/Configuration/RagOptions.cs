@@ -55,5 +55,11 @@ public sealed class RetrievalOptions
     /// Cosine distance above which a chunk is considered irrelevant and dropped.
     /// This is what lets the agent say "not in the corpus" instead of confabulating.
     /// </summary>
-    public double MaxDistance { get; set; } = 0.6;
+    /// <remarks>
+    /// Measured against text-embedding-3-small: passages that genuinely answer a short
+    /// question land between 0.55 and 0.79, while questions the corpus knows nothing about
+    /// land at 0.88 and above. 0.80 sits in the gap. An earlier default of 0.6 was inside
+    /// the relevant band and silently discarded correct answers.
+    /// </remarks>
+    public double MaxDistance { get; set; } = 0.80;
 }

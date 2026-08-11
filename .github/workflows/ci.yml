@@ -1,0 +1,33 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: |
+          dotnet tool restore
+          dotnet restore
+
+      # Warnings are errors here, so this step also fails on a newly disclosed
+      # vulnerability in a transitive package.
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      # Testcontainers starts a real pgvector; the runner's Docker is new enough
+      # that DOCKER_API_VERSION does not need pinning as it does on older engines.
+      - name: Test
+        run: dotnet test --no-build --configuration Release --logger "console;verbosity=normal"

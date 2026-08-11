@@ -156,6 +156,10 @@ else
     [Parameter]
     public Guid? DocumentId { get; set; }
 
+    /// <summary>Deep-links a step, so a particular moment can be linked to or presented from.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "stage")]
+    public int? Stage { get; set; }
+
     private List<TraceStage> _stages = [];
     private IReadOnlyList<DocumentSummary> _documents = [];
     private IBrowserFile? _chosen;
@@ -179,7 +183,7 @@ else
         {
             var trace = await Api.GetIngestionTraceAsync(id, CancellationToken.None);
             _stages = trace?.Stages.ToList() ?? [];
-            _selected = 0;
+            _selected = _stages.Count == 0 ? 0 : Math.Clamp(Stage ?? 0, 0, _stages.Count - 1);
             return;
         }
 

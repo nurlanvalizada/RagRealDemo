@@ -1,25 +1,31 @@
+@using System.Globalization
 @using RagRealDemo.Core.Tracing
 
 @*
     The honest picture of relevance: real cosine distances, nothing transformed. Rejected
     candidates are shown rather than hidden, because seeing what nearly qualified is what
     turns the threshold from an arbitrary number into a judgement you can argue with.
+
+    Bars grow with distance, so longer means further away in meaning. The threshold is a
+    line the bars run into: anything reaching past it is dropped. Drawing it the other way
+    round — long bar for a good match — makes the line look like a starting post.
 *@
 
 <div class="distances">
     @foreach (var candidate in Candidates)
     {
-        var width = Math.Clamp((1 - candidate.Distance / Scale) * 100, 2, 100);
-
         <div class="candidate @(candidate.Accepted ? "accepted" : "rejected")">
             <div class="meta">
                 <span class="source">@candidate.FileName, p. @candidate.PageNumber</span>
-                <span class="distance">@candidate.Distance.ToString("0.000")</span>
+                <span class="distance">@Number(candidate.Distance)</span>
             </div>
             <div class="track">
-                <div class="bar" style="width: @width.ToString("0.##")%"></div>
-                <div class="threshold" style="left: @(((1 - MaxDistance / Scale) * 100).ToString("0.##"))%"
-                     title="Anything past this line is dropped"></div>
+                @* Css() and not ToString(): on a machine whose locale writes decimals with a
+                   comma, "width: 47,8%" is invalid CSS and the bar silently renders full
+                   width, making every passage look equally relevant. *@
+                <div class="bar" style="width: @Css(Percent(candidate.Distance))%"></div>
+                <div class="threshold" style="left: @Css(Percent(MaxDistance))%"
+                     title="Anything reaching past this line is dropped"></div>
             </div>
             <p class="excerpt">@Excerpt(candidate.Text)</p>
         </div>
@@ -32,8 +38,8 @@
 </div>
 
 <p class="footnote">
-    Distance is how far apart two meanings sit — smaller is closer. The line marks
-    @MaxDistance.ToString("0.00"); anything beyond it is dropped before the agent ever sees it,
+    Distance is how far apart two meanings sit — shorter is closer. The line marks
+    @Number(MaxDistance); anything reaching past it is dropped before the agent ever sees it,
     which is what lets the agent say it found nothing instead of answering from whatever was
     least bad.
 </p>
@@ -45,12 +51,39 @@
     public IReadOnlyList<TracedCandidate> Candidates { get; set; } = [];
 
     [Parameter]
-    public double MaxDistance { get; set; } = 0.6;
+    public double MaxDistance { get; set; } = 0.80;
 
     /// <summary>Bars are drawn against a fixed scale so two searches can be compared by eye.</summary>
     [Parameter]
     public double Scale { get; set; } = 1.0;
 
-    private static string Excerpt(string text) =>
-        text.Length <= ExcerptLength ? text : text[..ExcerptLength] + "…";
+    private double Percent(double distance) => Math.Clamp(distance / Scale * 100, 2, 100);
+
+    /// <summary>
+    /// A chunk begins with text repeated from the one before it, so an excerpt taken from
+    /// the start often opens mid-sentence. Skipping to the first sentence boundary costs a
+    /// few words and makes the passage readable.
+    /// </summary>
+    private static string Excerpt(string text)
+    {
+        var start = 0;
+        var boundary = text.IndexOf(". ", StringComparison.Ordinal);
+        if (boundary >= 0 && boundary < 220)
+        {
+            start = boundary + 2;
+        }
+
+        var body = text[start..];
+        return body.Length <= ExcerptLength ? body : body[..ExcerptLength] + "…";
+    }
+
+    /// <summary>Formats a number for CSS, which only ever accepts a full stop as the decimal point.</summary>
+    private static string Css(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Distances are shown invariantly too. They are measurements discussed in the
+    /// documentation as "0.80", and a locale that renders that as "0,80" makes the two
+    /// look like different numbers.
+    /// </summary>
+    private static string Number(double value) => value.ToString("0.000", CultureInfo.InvariantCulture);
 }

@@ -12,10 +12,12 @@
     else
     {
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Chunks projected onto two dimensions">
+            @* Invariant culture throughout: SVG coordinates written with a comma decimal
+               separator are simply ignored, collapsing every point onto the origin. *@
             @foreach (var point in Points)
             {
                 var (x, y) = Place(point.X, point.Y);
-                <circle cx="@x.ToString("0.##")" cy="@y.ToString("0.##")" r="1.1"
+                <circle cx="@Css(x)" cy="@Css(y)" r="1.1"
                         class="point @(Highlighted.Contains(point.ChunkId) ? "highlighted" : "")">
                     <title>@point.FileName, p. @point.PageNumber</title>
                 </circle>
@@ -24,7 +26,7 @@
             @if (Query is { } query)
             {
                 var (qx, qy) = Place(query.X, query.Y);
-                <circle cx="@qx.ToString("0.##")" cy="@qy.ToString("0.##")" r="1.8" class="query">
+                <circle cx="@Css(qx)" cy="@Css(qy)" r="1.8" class="query">
                     <title>your question</title>
                 </circle>
             }
@@ -64,6 +66,9 @@
 
         return (Scale(x, xs.Min(), xs.Max()), 100 - Scale(y, ys.Min(), ys.Max()));
     }
+
+    private static string Css(double value) =>
+        value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static double Scale(double value, double min, double max) =>
         max - min <= double.Epsilon ? 50 : 6 + (value - min) / (max - min) * 88;
