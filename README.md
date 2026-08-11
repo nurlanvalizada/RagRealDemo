@@ -10,7 +10,7 @@ whether to search, how to word the search, and whether one search was enough.
 
 | Piece | Choice |
 | --- | --- |
-| Agent | Microsoft Agent Framework (`Microsoft.Agents.AI`) |
+| Agent | Microsoft Agent Framework (`Microsoft.Agents.AI`), on the OpenAI **Responses** API |
 | Models | OpenAI — `gpt-5-nano` chat, `text-embedding-3-small` embeddings (both configurable) |
 | Vectors | Postgres 18 + pgvector 0.8.2, exact cosine scan |
 | Data access | EF Core 10 + `Pgvector.EntityFrameworkCore` |
@@ -94,7 +94,15 @@ and cost nothing.
 
 Read [`CONTEXT.md`](./CONTEXT.md) first — it is the glossary the code is named after.
 [`docs/adr/`](./docs/adr) records the decisions that are hard to reverse, including why
-there is deliberately no HNSW index yet.
+there is deliberately no HNSW index yet, and why the agent runs on the Responses API rather
+than Chat Completions.
+
+When something breaks, [`docs/TROUBLESHOOTING.md`](./docs/TROUBLESHOOTING.md) lists the
+failures already diagnosed here — an upstream streaming defect, a Docker API mismatch, the
+Postgres 18 volume change, and an EF key-generation trap whose symptom points nowhere near
+its cause.
+
+[`CLAUDE.md`](./CLAUDE.md) is the orientation file for coding agents.
 
 ## Not included
 
