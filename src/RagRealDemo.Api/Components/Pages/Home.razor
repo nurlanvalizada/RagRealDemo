@@ -1,0 +1,254 @@
+@page "/"
+@rendermode InteractiveServer
+@using RagRealDemo.Core.Agents
+@using RagRealDemo.Core.Documents
+@using RagRealDemo.Core.Ingestion
+@inject RagApiClient Api
+@implements IDisposable
+
+<PageTitle>RagRealDemo</PageTitle>
+
+<header>
+    <h1>RagRealDemo</h1>
+    <p>Upload documents, then ask questions about them. Answers come only from what was uploaded.</p>
+</header>
+
+<main>
+    <section class="panel">
+        <h2>Corpus</h2>
+
+        <div class="upload">
+            <InputFile OnChange="OnFileChosen" accept=".pdf,.txt,.md" />
+            <input type="text" @bind="_sourceId" placeholder="Source id (optional — re-upload replaces)" />
+            <button @onclick="UploadAsync" disabled="@(_chosen is null || _uploading)">
+                @(_uploading ? "Uploading…" : "Upload")
+            </button>
+        </div>
+
+        @if (_uploadMessage is not null)
+        {
+            <p class="note @(_uploadFailed ? "error" : "")">@_uploadMessage</p>
+        }
+
+        <table>
+            <thead>
+                <tr>
+                    <th>File</th>
+                    <th>Status</th>
+                    <th>Pages</th>
+                    <th>Chunks</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var document in _documents)
+                {
+                    <tr>
+                        <td>
+                            @document.FileName
+                            @if (document.SourceId is not null)
+                            {
+                                <span class="source-id">@document.SourceId</span>
+                            }
+                        </td>
+                        <td>
+                            <span class="status @document.Status.ToString().ToLowerInvariant()">@document.Status</span>
+                            @if (document.FailureReason is not null)
+                            {
+                                <span class="failure" title="@document.FailureReason">@document.FailureReason</span>
+                            }
+                        </td>
+                        <td>@document.PageCount</td>
+                        <td>@document.ChunkCount</td>
+                        <td><button class="link" @onclick="() => DeleteAsync(document.Id)">delete</button></td>
+                    </tr>
+                }
+                @if (_documents.Count == 0)
+                {
+                    <tr><td colspan="5" class="empty">Nothing ingested yet.</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel">
+        <h2>Ask</h2>
+
+        <div class="ask">
+            <textarea @bind="_question" @bind:event="oninput" rows="3"
+                      placeholder="What do these documents say about…?"></textarea>
+            <div class="ask-actions">
+                <button @onclick="AskAsync" disabled="@(_asking || string.IsNullOrWhiteSpace(_question))">
+                    @(_asking ? "Thinking…" : "Ask")
+                </button>
+                <button class="link" @onclick="NewConversation" disabled="@_asking">New conversation</button>
+            </div>
+        </div>
+
+        @if (_answer.Length > 0)
+        {
+            <article class="answer">@_answer.ToString()</article>
+        }
+
+        @if (_citations.Count > 0)
+        {
+            <div class="citations">
+                <h3>Sources</h3>
+                @foreach (var citation in _citations)
+                {
+                    <figure>
+                        <figcaption>@citation.FileName, p. @citation.PageNumber <span>distance @citation.Distance</span></figcaption>
+                        <blockquote>@citation.Excerpt</blockquote>
+                    </figure>
+                }
+            </div>
+        }
+        else if (_asked && !_asking)
+        {
+            <p class="note">No passages were cited — the answer is not grounded in the corpus.</p>
+        }
+
+        @if (_askError is not null)
+        {
+            <p class="note error">@_askError</p>
+        }
+    </section>
+</main>
+
+@code {
+    private const long MaxUploadBytes = 64 * 1024 * 1024;
+
+    private readonly System.Text.StringBuilder _answer = new();
+
+    private IReadOnlyList<DocumentSummary> _documents = [];
+    private List<Citation> _citations = [];
+    private IBrowserFile? _chosen;
+    private Timer? _poller;
+
+    private string? _sourceId;
+    private string? _uploadMessage;
+    private bool _uploadFailed;
+    private bool _uploading;
+
+    private string _question = "";
+    private string _conversationId = Guid.NewGuid().ToString("N");
+    private string? _askError;
+    private bool _asking;
+    private bool _asked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+
+        // Ingestion finishes on its own schedule, so the table polls while anything is in flight.
+        _poller = new Timer(async void (_) =>
+        {
+            if (_documents.Any(d => d.Status is IngestionStatus.Pending or IngestionStatus.Processing))
+            {
+                await InvokeAsync(RefreshAsync);
+            }
+        }, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+    }
+
+    private void OnFileChosen(InputFileChangeEventArgs args)
+    {
+        _chosen = args.File;
+        _uploadMessage = null;
+    }
+
+    private async Task UploadAsync()
+    {
+        if (_chosen is null)
+        {
+            return;
+        }
+
+        _uploading = true;
+        _uploadFailed = false;
+        _uploadMessage = null;
+
+        try
+        {
+            await using var stream = _chosen.OpenReadStream(MaxUploadBytes);
+            var accepted = await Api.UploadAsync(stream, _chosen.Name, _chosen.ContentType, _sourceId, CancellationToken.None);
+
+            _uploadMessage = accepted?.Outcome switch
+            {
+                IntakeOutcome.Duplicate => $"Already in the corpus — {_chosen.Name} is byte-identical to a document already held.",
+                IntakeOutcome.Replaced => $"Replaced the previous revision of '{_sourceId}'. Re-ingesting.",
+                _ => $"Accepted {_chosen.Name}. Ingesting in the background."
+            };
+
+            _chosen = null;
+            _sourceId = null;
+        }
+        catch (Exception ex)
+        {
+            _uploadFailed = true;
+            _uploadMessage = ex.Message;
+        }
+        finally
+        {
+            _uploading = false;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await Api.DeleteDocumentAsync(id, CancellationToken.None);
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _documents = await Api.ListDocumentsAsync(CancellationToken.None);
+        StateHasChanged();
+    }
+
+    private async Task AskAsync()
+    {
+        _asking = true;
+        _asked = true;
+        _askError = null;
+        _answer.Clear();
+        _citations = [];
+
+        try
+        {
+            await foreach (var update in Api.AskAsync(_question, _conversationId, CancellationToken.None))
+            {
+                switch (update)
+                {
+                    case AnswerUpdate.Text text:
+                        _answer.Append(text.Delta);
+                        break;
+                    case AnswerUpdate.Citations citations:
+                        _citations = citations.Sources.ToList();
+                        break;
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            _askError = ex.Message;
+        }
+        finally
+        {
+            _asking = false;
+        }
+    }
+
+    private void NewConversation()
+    {
+        _conversationId = Guid.NewGuid().ToString("N");
+        _answer.Clear();
+        _citations = [];
+        _asked = false;
+        _question = "";
+    }
+
+    public void Dispose() => _poller?.Dispose();
+}

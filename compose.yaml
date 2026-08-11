@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg18
+    container_name: ragrealdemo-postgres
+    environment:
+      POSTGRES_DB: ragrealdemo
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+    ports:
+      - "5433:5432"
+    volumes:
+      # Postgres 18 expects the whole directory, not the data subdirectory — mounting
+      # /var/lib/postgresql/data makes the image refuse to start.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d ragrealdemo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
