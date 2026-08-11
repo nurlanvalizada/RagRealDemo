@@ -10,6 +10,9 @@ public abstract record AnswerUpdate
     public sealed record Text(string Delta) : AnswerUpdate;
 
     public sealed record Citations(IReadOnlyList<Citation> Sources) : AnswerUpdate;
+
+    /// <summary>The run failed partway through. Prose already streamed stays on screen.</summary>
+    public sealed record Failed(string Message) : AnswerUpdate;
 }
 
 /// <summary>The link from an Answer back to the Chunk that supports it.</summary>

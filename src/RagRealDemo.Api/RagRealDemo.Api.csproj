@@ -16,6 +16,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>0cf0ab9b-1b22-40b7-9fd7-a9a678fc771c</UserSecretsId>
   </PropertyGroup>
 
 </Project>

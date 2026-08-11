@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenAI;
-using OpenAI.Chat;
+using OpenAI.Responses;
 using RagRealDemo.Core.Agents;
 using RagRealDemo.Core.Configuration;
 using RagRealDemo.Core.Ingestion;
@@ -70,11 +70,23 @@ public static class ServiceCollectionExtensions
             var openAI = sp.GetRequiredService<IOptions<OpenAIOptions>>().Value;
             var tool = sp.GetRequiredService<DocumentSearchTool>();
 
-            // AsAIAgent wires the function-calling loop for us: the agent decides when to
-            // call search_documents, and the framework executes it and feeds the result back.
+            // Responses API rather than Chat Completions. Not a preference: the Chat
+            // Completions streaming translation in Microsoft.Extensions.AI.OpenAI 10.8.3
+            // probes "$.choices[0].delta.reasoning_content" on every streamed chunk, and
+            // OpenAI's final usage chunk carries an empty choices array, so the lookup
+            // throws IndexOutOfRange and kills every streamed answer. The Responses API
+            // is a separate translation path — and the one OpenAI recommends for gpt-5.
+            //
+            // AsAIAgent wires the function-calling loop: the agent decides when to call
+            // search_documents, and the framework executes it and feeds the result back.
+            // OPENAI001: the Responses client is still marked experimental in the OpenAI SDK.
+            // Taken knowingly — the non-experimental path is the one that crashes.
+#pragma warning disable OPENAI001
             return sp.GetRequiredService<OpenAIClient>()
-                .GetChatClient(openAI.ChatModel)
+                .GetResponsesClient()
+#pragma warning restore OPENAI001
                 .AsAIAgent(
+                    model: openAI.ChatModel,
                     instructions: AgentInstructions.Text,
                     name: "corpus-analyst",
                     description: "Answers questions about the ingested document corpus, with citations.",

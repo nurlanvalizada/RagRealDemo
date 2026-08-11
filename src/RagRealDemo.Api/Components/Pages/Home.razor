@@ -103,7 +103,7 @@
                 }
             </div>
         }
-        else if (_asked && !_asking)
+        else if (_asked && !_asking && _askError is null)
         {
             <p class="note">No passages were cited — the answer is not grounded in the corpus.</p>
         }
@@ -225,6 +225,9 @@
                         break;
                     case AnswerUpdate.Citations citations:
                         _citations = citations.Sources.ToList();
+                        break;
+                    case AnswerUpdate.Failed failure:
+                        _askError = failure.Message;
                         break;
                 }
 

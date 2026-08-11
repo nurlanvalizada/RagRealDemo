@@ -82,7 +82,11 @@ public sealed class RagApiClient(IHttpClientFactory factory)
                 continue;
             }
 
-            if (item.EventType == "citations" && item.Data.Citations is { } citations)
+            if (item.EventType == "error" && item.Data.Error is { } error)
+            {
+                yield return new AnswerUpdate.Failed(error);
+            }
+            else if (item.EventType == "citations" && item.Data.Citations is { } citations)
             {
                 yield return new AnswerUpdate.Citations(citations);
             }
