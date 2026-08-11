@@ -60,6 +60,49 @@ public class PageAwareChunkerTests
     }
 
     [Fact]
+    public void Every_chunk_is_a_verbatim_slice_of_its_page()
+    {
+        var paragraphs = Enumerable.Range(0, 30).Select(i => $"Paragraph {i} carries a few words of its own.");
+        var page = new ExtractedPage(1, string.Join("\n\n", paragraphs));
+
+        var chunks = Chunker(max: 200, overlap: 40).Chunk([page]);
+
+        // The visualisation draws chunks over the page text using these offsets. If a chunk
+        // is not literally the text at that offset, every boundary it draws is a lie.
+        chunks.ShouldAllBe(c => c.Start >= 0 && c.End <= page.Text.Length);
+        foreach (var chunk in chunks)
+        {
+            page.Text.Substring(chunk.Start, chunk.Length).ShouldBe(chunk.Text);
+        }
+    }
+
+    [Fact]
+    public void Chunks_advance_through_the_page_in_order()
+    {
+        var paragraphs = Enumerable.Range(0, 30).Select(i => $"Paragraph {i} carries a few words of its own.");
+        var page = new ExtractedPage(1, string.Join("\n\n", paragraphs));
+
+        var chunks = Chunker(max: 200, overlap: 40).Chunk([page]);
+
+        chunks.Select(c => c.CoreStart).ShouldBeInOrder();
+        chunks[0].OverlapLength.ShouldBe(0, "the first chunk on a page has nothing to repeat");
+        chunks.Skip(1).ShouldAllBe(c => c.OverlapLength > 0);
+    }
+
+    [Fact]
+    public void Paragraphs_separated_by_windows_line_endings_still_split()
+    {
+        // "\r\n\r\n" contains no "\n\n", so a substring search would treat a whole
+        // Windows-authored page as one unsplittable paragraph.
+        var page = new ExtractedPage(1, string.Join("\r\n\r\n", Enumerable.Repeat("A short paragraph here.", 20)));
+
+        var chunks = Chunker(max: 120, overlap: 20).Chunk([page]);
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        chunks.ShouldAllBe(c => c.Length <= 120 + 20);
+    }
+
+    [Fact]
     public void Consecutive_chunks_overlap()
     {
         var paragraphs = Enumerable.Range(0, 10).Select(i => $"Sentence number {i} lives here.");

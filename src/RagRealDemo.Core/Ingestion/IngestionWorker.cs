@@ -21,8 +21,10 @@ public sealed class IngestionWorker(
     {
         await RequeueUnfinishedAsync(stoppingToken);
 
-        await foreach (var documentId in queue.ReadAllAsync(stoppingToken))
+        await foreach (var request in queue.ReadAllAsync(stoppingToken))
         {
+            var documentId = request.DocumentId;
+
             try
             {
                 // Resolved inside the try on purpose: constructing the ingestor can itself
@@ -32,7 +34,7 @@ public sealed class IngestionWorker(
                 using var scope = scopeFactory.CreateScope();
                 var ingestor = scope.ServiceProvider.GetRequiredService<DocumentIngestor>();
 
-                await ingestor.IngestAsync(documentId, stoppingToken);
+                await ingestor.IngestAsync(request, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -88,7 +90,9 @@ public sealed class IngestionWorker(
 
         foreach (var id in stranded)
         {
-            await queue.EnqueueAsync(id, cancellationToken);
+            // No outcome: whatever the fingerprint decided for this document was lost with
+            // the process, and inventing one would put a falsehood at the top of its trace.
+            await queue.EnqueueAsync(new IngestionRequest(id, null), cancellationToken);
         }
 
         if (stranded.Count > 0)

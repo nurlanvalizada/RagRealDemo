@@ -2,6 +2,7 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using RagRealDemo.Core.Agents;
 using RagRealDemo.Core.Retrieval;
+using RagRealDemo.Core.Tracing;
 
 namespace RagRealDemo.Api;
 
@@ -9,7 +10,11 @@ namespace RagRealDemo.Api;
 /// One frame of a streamed Answer. Which field is populated is told by the SSE event
 /// type — "token" while the Answer is being written, "citations" once it is done.
 /// </summary>
-public sealed record AskEvent(string? Delta = null, IReadOnlyList<Citation>? Citations = null, string? Error = null);
+public sealed record AskEvent(
+    string? Delta = null,
+    IReadOnlyList<Citation>? Citations = null,
+    string? Error = null,
+    TraceStage? Stage = null);
 
 public static class AskEndpoints
 {
@@ -88,6 +93,7 @@ public static class AskEndpoints
             {
                 AnswerUpdate.Text text => new SseItem<AskEvent>(new AskEvent(Delta: text.Delta), "token"),
                 AnswerUpdate.Citations citations => new SseItem<AskEvent>(new AskEvent(Citations: citations.Sources), "citations"),
+                AnswerUpdate.Stage stage => new SseItem<AskEvent>(new AskEvent(Stage: stage.Recorded), "stage"),
                 _ => throw new InvalidOperationException($"Unhandled answer update {current.GetType().Name}.")
             };
         }

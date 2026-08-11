@@ -54,6 +54,7 @@ app.MapRazorComponents<App>()
 
 app.MapDocumentEndpoints();
 app.MapAskEndpoints();
+app.MapLearnEndpoints();
 
 app.Run();
 

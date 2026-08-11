@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RagRealDemo.Core.Configuration;
 using RagRealDemo.Core.Documents;
+using RagRealDemo.Core.Tracing;
 
 namespace RagRealDemo.Core.Persistence;
 
@@ -9,6 +10,10 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
     public DbSet<Document> Documents => Set<Document>();
 
     public DbSet<Chunk> Chunks => Set<Chunk>();
+
+    public DbSet<IngestionTraceRecord> IngestionTraces => Set<IngestionTraceRecord>();
+
+    public DbSet<AskTraceRecord> AskTraces => Set<AskTraceRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,6 +62,34 @@ public sealed class RagDbContext(DbContextOptions<RagDbContext> options) : DbCon
             chunk.HasIndex(c => new { c.DocumentId, c.Ordinal }).IsUnique();
 
             // No ANN index on Embedding. That is deliberate — see ADR-0003.
+        });
+
+        modelBuilder.Entity<IngestionTraceRecord>(trace =>
+        {
+            trace.ToTable("ingestion_traces");
+            trace.HasKey(t => t.Id);
+            trace.Property(t => t.Id).ValueGeneratedNever();
+            trace.Property(t => t.PayloadJson).HasColumnType("jsonb").IsRequired();
+
+            // A Trace has no life without the run it recorded.
+            trace.HasOne<Document>()
+                .WithMany()
+                .HasForeignKey(t => t.DocumentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            trace.HasIndex(t => t.DocumentId);
+        });
+
+        modelBuilder.Entity<AskTraceRecord>(trace =>
+        {
+            trace.ToTable("ask_traces");
+            trace.HasKey(t => t.Id);
+            trace.Property(t => t.Id).ValueGeneratedNever();
+            trace.Property(t => t.Question).HasMaxLength(4000).IsRequired();
+            trace.Property(t => t.ConversationId).HasMaxLength(128);
+            trace.Property(t => t.PayloadJson).HasColumnType("jsonb").IsRequired();
+
+            trace.HasIndex(t => t.CreatedAt);
         });
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes())

@@ -1,0 +1,133 @@
+[
+  {
+    "kind": "fingerprint",
+    "title": "Fingerprint",
+    "explanation": "Before anything else the file is hashed. The same bytes uploaded twice must not become two documents, because every later search would then return the same paragraph twice and the duplicate would crowd out a genuinely different answer.",
+    "milliseconds": 4.0,
+    "contentHash": "9f2c1d7a4b8e5306fa19c47d2be8035c6d1a97f4e0b3852c7d64a1f9e8c05b3d",
+    "byteSize": 2768,
+    "outcome": "Accepted",
+    "sourceId": "store-policies"
+  },
+  {
+    "kind": "extraction",
+    "title": "Extraction",
+    "explanation": "A PDF is a drawing, not a document: the text has to be recovered from it. Pages are kept separate so that every chunk can later say which page it came from. If almost no text comes back the file is a scan \u2014 an image of words \u2014 and it is rejected here rather than indexed as an empty document that silently answers nothing.",
+    "milliseconds": 31.0,
+    "extractor": "PdfTextExtractor",
+    "pages": [
+      {
+        "pageNumber": 1,
+        "text": "Refunds\n\nOrders may be returned within thirty days of delivery for a full refund, provided the item is in the condition it arrived in. After thirty days we may offer store credit at our discretion, but no refund is available. Items returned without their original packaging are assessed individually, and a restocking fee of up to fifteen percent may be deducted from the amount returned to you.\n\nMade-to-order and personalised items cannot be returned unless they arrived damaged or differ from what was ordered. This does not affect your statutory rights.\n\nShipping\n\nDelivery is free on orders over fifty euros. Below that threshold a flat rate of four euros ninety applies, regardless of destination within the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day.\n\nDelivery outside the EU is quoted at checkout and depends on weight and destination. Import duties and customs charges are the responsibility of the recipient and are not included in the price shown at checkout.\n\nWarranty\n\nEvery product carries a twenty-four month warranty covering manufacturing defects. Damage caused by misuse, unauthorised repair, or ordinary wear is not covered, and neither is damage caused by using a product with accessories we did not supply.\n\nTo make a warranty claim, contact support with your order number and a description of the fault. We will normally ask for photographs before arranging a return. Where a fault is confirmed we repair or replace the item at our option; where repair and replacement are both impractical we refund the original purchase price.\n\nThe warranty is transferable if the product is sold or given to somebody else, and runs from the date of the original purchase rather than from the date of transfer.\n\nSupport\n\nSupport is available on working days between nine in the morning and six in the evening, Central European Time. We aim to answer every message within one working day, and to resolve anything straightforward within three.\n\nEscalations, including anything involving a safety concern, are handled the same day they are received. If you have not had a reply within two working days, reply to your original message rather than opening a new one, because a reply keeps the history together and reaches the same person.\n\nAccounts\n\nAn account is not required to place an order, but one is required to view order history or to start a return online. Guest orders can still be returned by contacting support with the order number printed on the delivery note.\n\nClosing an account does not cancel outstanding orders or void a warranty. Warranty claims for products bought through a closed account are handled by support using the original order number."
+      }
+    ],
+    "totalCharacters": 2768,
+    "minimumRequired": 100,
+    "hasTextLayer": true
+  },
+  {
+    "kind": "chunking",
+    "title": "Chunking",
+    "explanation": "The text is cut into passages small enough to retrieve one at a time. Cuts prefer paragraph boundaries, and each passage repeats a little of the one before it so that a sentence spanning a cut is still findable from either side. No passage crosses a page boundary \u2014 that is what makes a page citation truthful.",
+    "milliseconds": 1.0,
+    "maxCharacters": 1000,
+    "overlapCharacters": 150,
+    "chunks": [
+      {
+        "ordinal": 0,
+        "pageNumber": 1,
+        "start": 0,
+        "length": 856,
+        "overlapLength": 0,
+        "text": "Refunds\n\nOrders may be returned within thirty days of delivery for a full refund, provided the item is in the condition it arrived in. After thirty days we may offer store credit at our discretion, but no refund is available. Items returned without their original packaging are assessed individually, and a restocking fee of up to fifteen percent may be deducted from the amount returned to you.\n\nMade-to-order and personalised items cannot be returned unless they arrived damaged or differ from what was ordered. This does not affect your statutory rights.\n\nShipping\n\nDelivery is free on orders over fifty euros. Below that threshold a flat rate of four euros ninety applies, regardless of destination within the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day."
+      },
+      {
+        "ordinal": 1,
+        "pageNumber": 1,
+        "start": 708,
+        "length": 1117,
+        "overlapLength": 150,
+        "text": "n the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day.\n\nDelivery outside the EU is quoted at checkout and depends on weight and destination. Import duties and customs charges are the responsibility of the recipient and are not included in the price shown at checkout.\n\nWarranty\n\nEvery product carries a twenty-four month warranty covering manufacturing defects. Damage caused by misuse, unauthorised repair, or ordinary wear is not covered, and neither is damage caused by using a product with accessories we did not supply.\n\nTo make a warranty claim, contact support with your order number and a description of the fault. We will normally ask for photographs before arranging a return. Where a fault is confirmed we repair or replace the item at our option; where repair and replacement are both impractical we refund the original purchase price.\n\nThe warranty is transferable if the product is sold or given to somebody else, and runs from the date of the original purchase rather than from the date of transfer.\n\nSupport"
+      },
+      {
+        "ordinal": 2,
+        "pageNumber": 1,
+        "start": 1677,
+        "length": 1091,
+        "overlapLength": 150,
+        "text": "le if the product is sold or given to somebody else, and runs from the date of the original purchase rather than from the date of transfer.\n\nSupport\n\nSupport is available on working days between nine in the morning and six in the evening, Central European Time. We aim to answer every message within one working day, and to resolve anything straightforward within three.\n\nEscalations, including anything involving a safety concern, are handled the same day they are received. If you have not had a reply within two working days, reply to your original message rather than opening a new one, because a reply keeps the history together and reaches the same person.\n\nAccounts\n\nAn account is not required to place an order, but one is required to view order history or to start a return online. Guest orders can still be returned by contacting support with the order number printed on the delivery note.\n\nClosing an account does not cancel outstanding orders or void a warranty. Warranty claims for products bought through a closed account are handled by support using the original order number."
+      }
+    ]
+  },
+  {
+    "kind": "embedding",
+    "title": "Embedding",
+    "explanation": "Each passage is sent to a model that returns a list of numbers describing what it means. Passages about similar things get similar numbers, which is the entire trick: searching becomes measuring distance rather than matching words. They are sent in batches because one request per passage would be needlessly slow.",
+    "milliseconds": 412.0,
+    "model": "text-embedding-3-small",
+    "dimensions": 1536,
+    "batchSize": 50,
+    "batchCount": 1,
+    "chunkCount": 3,
+    "sampleVector": [
+      0.03,
+      0.107,
+      0.0005,
+      -0.0632,
+      0.0387,
+      0.0514,
+      -0.0781,
+      -0.0777,
+      0.0388,
+      0.0048,
+      -0.0965,
+      -0.0211,
+      0.0826,
+      0.0054,
+      -0.0545,
+      0.0575,
+      0.1001,
+      -0.0208,
+      -0.04,
+      0.0694,
+      0.038,
+      -0.0884,
+      -0.0479,
+      0.0496,
+      -0.0263,
+      -0.1049,
+      0.0004,
+      0.0694,
+      -0.0306,
+      -0.0487,
+      0.0789,
+      0.0816,
+      -0.0378,
+      -0.0105,
+      0.0913,
+      0.0192,
+      -0.0876,
+      -0.013,
+      0.0522,
+      -0.0555,
+      -0.1006,
+      0.0211,
+      0.0466,
+      -0.0621,
+      -0.0356,
+      0.0912,
+      0.0537,
+      -0.0483
+    ],
+    "sampleChunkText": "Refunds\n\nOrders may be returned within thirty days of delivery for a full refund, provided the item is in the condition it arrived in. After thirty days we may offer store credit at our discretion, but no refund is available. Items returned without their original packaging are assessed individually, and a restocking fee of up to fifteen percent may be deducted from the amount returned to you.\n\nMade-to-order and personalised items cannot be returned unless they arrived damaged or differ from what was ordered. This does not affect your statutory rights.\n\nShipping\n\nDelivery is free on orders over fifty euros. Below that threshold a flat rate of four euros ninety applies, regardless of destination within the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day."
+  },
+  {
+    "kind": "storage",
+    "title": "Storage",
+    "explanation": "Passages and their vectors are written to Postgres, which can compare vectors directly. Only now does the document become searchable \u2014 until this point it existed but could not answer anything.",
+    "milliseconds": 12.0,
+    "chunkCount": 3,
+    "pageCount": 1,
+    "status": "Ready"
+  }
+]

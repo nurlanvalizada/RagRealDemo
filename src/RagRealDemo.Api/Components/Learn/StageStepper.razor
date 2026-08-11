@@ -1,0 +1,86 @@
+@using RagRealDemo.Core.Tracing
+
+@*
+    Drives a walkthrough. Stages arrive one at a time while a run is live; once it is over
+    the learner owns the pace, which is the whole reason traces are recorded rather than
+    only streamed — a two-second ingestion teaches nothing at two seconds.
+
+    Note for anyone editing this file: inside @code, never start a switch arm with a
+    relational pattern. Razor reads the leading "<" of "< 1 =>" as the start of a tag, loses
+    the rest of the file, and reports every @code member as an undeclared local — an error
+    that points nowhere near its cause.
+*@
+
+<nav class="rail">
+    @foreach (var index in Enumerable.Range(0, Stages.Count))
+    {
+        <button type="button" class="@StepClass(index)" @onclick="() => SelectedChanged.InvokeAsync(index)">
+            <span class="ordinal">@(index + 1)</span>
+            <span class="label">@Stages[index].Title</span>
+            <span class="timing">@Format(Stages[index].Milliseconds)</span>
+        </button>
+    }
+    @if (Pending)
+    {
+        <div class="step waiting">
+            <span class="ordinal">…</span>
+            <span class="label">Working</span>
+        </div>
+    }
+</nav>
+
+<div class="controls">
+    <button type="button" @onclick="() => Move(-1)" disabled="@AtStart">← Back</button>
+    <span class="position">@Position of @Stages.Count</span>
+    <button type="button" @onclick="() => Move(1)" disabled="@AtEnd">Next →</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TraceStage> Stages { get; set; } = [];
+
+    [Parameter]
+    public int Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<int> SelectedChanged { get; set; }
+
+    /// <summary>True while the run is still producing stages.</summary>
+    [Parameter]
+    public bool Pending { get; set; }
+
+    private bool AtStart => Selected <= 0;
+
+    private bool AtEnd => Selected >= Stages.Count - 1;
+
+    private int Position => Stages.Count == 0 ? 0 : Selected + 1;
+
+    private string StepClass(int index)
+    {
+        if (index == Selected)
+        {
+            return "step current";
+        }
+
+        return index < Selected ? "step done" : "step";
+    }
+
+    private Task Move(int delta)
+    {
+        var next = Math.Clamp(Selected + delta, 0, Math.Max(0, Stages.Count - 1));
+        return next == Selected ? Task.CompletedTask : SelectedChanged.InvokeAsync(next);
+    }
+
+    private static string Format(double milliseconds)
+    {
+        // Written as if/else rather than a switch expression on purpose: a relational
+        // pattern at the start of an arm ("< 1 =>") begins with "<", which Razor reads as
+        // the start of a tag and which breaks the whole file. See the note at the top.
+        if (milliseconds < 1)
+        {
+            return "under 1 ms";
+        }
+
+        return milliseconds < 1000 ? $"{milliseconds:0} ms" : $"{milliseconds / 1000:0.0} s";
+    }
+}

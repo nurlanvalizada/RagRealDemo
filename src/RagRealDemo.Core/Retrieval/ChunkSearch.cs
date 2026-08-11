@@ -19,6 +19,13 @@ public sealed record SearchHit(
     double Distance);
 
 /// <summary>
+/// A candidate considered by one search, and whether it survived the distance floor.
+/// The rejected ones are kept because they explain the floor better than the accepted
+/// ones do: seeing what was nearly relevant is how the threshold stops being arbitrary.
+/// </summary>
+public sealed record SearchCandidate(SearchHit Hit, bool Accepted);
+
+/// <summary>
 /// Finds the Chunks whose Embeddings sit closest to a Query's. Returns evidence and
 /// nothing else — composing an Answer is the Agent's job, not this type's.
 /// </summary>
@@ -28,6 +35,20 @@ public sealed class ChunkSearch(
     IOptions<RetrievalOptions> options)
 {
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(
+        string query,
+        Guid? documentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var candidates = await SearchCandidatesAsync(query, documentId, cancellationToken);
+        return candidates.Where(c => c.Accepted).Select(c => c.Hit).ToList();
+    }
+
+    /// <summary>
+    /// The same search, but returning everything it looked at rather than only what passed.
+    /// Used by tracing; ordinary retrieval takes <see cref="SearchAsync"/> and never sees
+    /// the rejects, because handing the agent near-misses is exactly what the floor prevents.
+    /// </summary>
+    public async Task<IReadOnlyList<SearchCandidate>> SearchCandidatesAsync(
         string query,
         Guid? documentId = null,
         CancellationToken cancellationToken = default)
@@ -70,8 +91,9 @@ public sealed class ChunkSearch(
         // The distance floor is applied after ordering rather than in SQL so that a
         // query matching nothing returns empty instead of returning the least-bad rows.
         return hits
-            .Where(h => h.Distance <= options.Value.MaxDistance)
-            .Select(h => new SearchHit(h.Id, h.DocumentId, h.FileName, h.PageNumber, h.Text, h.Distance))
+            .Select(h => new SearchCandidate(
+                new SearchHit(h.Id, h.DocumentId, h.FileName, h.PageNumber, h.Text, h.Distance),
+                h.Distance <= options.Value.MaxDistance))
             .ToList();
     }
 }

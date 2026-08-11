@@ -1,0 +1,35 @@
+@*
+    A vector, shown as what it is. The point is not the individual numbers — nobody can read
+    them — but that "meaning" turns out to be a long row of them, and that this is the entire
+    representation the search has to work with.
+*@
+
+<div class="embedding-strip">
+    <div class="cells">
+        @foreach (var value in Values)
+        {
+            var magnitude = Math.Clamp(Math.Abs(value) / Peak, 0, 1);
+            var colour = value >= 0
+                ? $"rgba(37, 99, 235, {magnitude.ToString("0.##")})"
+                : $"rgba(220, 38, 38, {magnitude.ToString("0.##")})";
+
+            <span class="cell" style="background-color: @colour" title="@value.ToString("0.0000")"></span>
+        }
+    </div>
+
+    <p class="footnote">
+        The first @Values.Count of @Dimensions numbers. Blue is positive, red negative; stronger
+        colour means further from zero. No single number means anything on its own — only the
+        whole row, compared against another whole row, does.
+    </p>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<float> Values { get; set; } = [];
+
+    [Parameter]
+    public int Dimensions { get; set; } = 1536;
+
+    private double Peak => Values.Count == 0 ? 1 : Math.Max(Values.Max(v => Math.Abs(v)), 0.0001);
+}

@@ -1,0 +1,92 @@
+[
+  {
+    "kind": "question",
+    "title": "Question",
+    "explanation": "The question arrives as plain words. The agent has not read any document \u2014 it cannot. Everything it is about to say has to come from passages it decides to go and fetch.",
+    "milliseconds": 0.0,
+    "question": "How long do I have to send something back, and does it cost me anything to ship?"
+  },
+  {
+    "kind": "toolcall",
+    "title": "Search",
+    "explanation": "The agent chose to search, and chose its own wording. Compare it with the question: it searches with the words a document would use, not the words a person asked with. Every passage is scored by distance \u2014 smaller is closer in meaning \u2014 and anything past the threshold is dropped rather than handed over.",
+    "milliseconds": 268.0,
+    "attempt": 1,
+    "originalQuestion": "How long do I have to send something back, and does it cost me anything to ship?",
+    "searchedFor": "return period refund thirty days",
+    "maxDistance": 0.6,
+    "topK": 8,
+    "candidates": [
+      {
+        "chunkId": "0199f0a1-1111-7000-8000-000000000001",
+        "documentId": "0199f0a1-2b3c-7d4e-8f50-a1b2c3d4e5f6",
+        "fileName": "store-policies.pdf",
+        "pageNumber": 1,
+        "text": "Refunds\n\nOrders may be returned within thirty days of delivery for a full refund, provided the item is in the condition it arrived in. After thirty days we may offer store credit at our discretion, but no refund is available. Items returned without their original packaging are assessed individually, and a restocking fee of up to fifteen percent may be deducted from the amount returned to you.\n\nMade-to-order and personalised items cannot be returned unless they arrived damaged or differ from what was ordered. This does not affect your statutory rights.\n\nShipping\n\nDelivery is free on orders over fifty euros. Below that threshold a flat rate of four euros ninety applies, regardless of destination within the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day.",
+        "distance": 0.2143,
+        "accepted": true
+      },
+      {
+        "chunkId": "0199f0a1-1111-7000-8000-000000000003",
+        "documentId": "0199f0a1-2b3c-7d4e-8f50-a1b2c3d4e5f6",
+        "fileName": "store-policies.pdf",
+        "pageNumber": 1,
+        "text": "le if the product is sold or given to somebody else, and runs from the date of the original purchase rather than from the date of transfer.\n\nSupport\n\nSupport is available on working days between nine in the morning and six in the evening, Central European Time. We aim to answer every message within one working day, and to resolve anything straightforward within three.\n\nEscalations, including anything involving a safety concern, are handled the same day they are received. If you have not had a reply within two working days, reply to your original message rather than opening a new one, because a reply keeps the history together and reaches the same person.\n\nAccounts\n\nAn account is not required to place an order, but one is required to view order history or to start a return online. Guest orders can still be returned by contacting support with the order number printed on the delivery note.\n\nClosing an account does not cancel outstanding orders or void a warranty. Warranty claims for products bought through a closed account are handled by support using the original order number.",
+        "distance": 0.5817,
+        "accepted": true
+      },
+      {
+        "chunkId": "0199f0a1-1111-7000-8000-000000000002",
+        "documentId": "0199f0a1-2b3c-7d4e-8f50-a1b2c3d4e5f6",
+        "fileName": "store-policies.pdf",
+        "pageNumber": 1,
+        "text": "n the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day.\n\nDelivery outside the EU is quoted at checkout and depends on weight and destination. Import duties and customs charges are the responsibility of the recipient and are not included in the price shown at checkout.\n\nWarranty\n\nEvery product carries a twenty-four month warranty covering manufacturing defects. Damage caused by misuse, unauthorised repair, or ordinary wear is not covered, and neither is damage caused by using a product with accessories we did not supply.\n\nTo make a warranty claim, contact support with your order number and a description of the fault. We will normally ask for photographs before arranging a return. Where a fault is confirmed we repair or replace the item at our option; where repair and replacement are both impractical we refund the original purchase price.\n\nThe warranty is transferable if the product is sold or given to somebody else, and runs from the date of the original purchase rather than from the date of transfer.\n\nSupport",
+        "distance": 0.6392,
+        "accepted": false
+      }
+    ]
+  },
+  {
+    "kind": "toolcall",
+    "title": "Search again (#2)",
+    "explanation": "The agent was not satisfied with what came back and searched again with different wording. Nobody programmed this retry; the model decided the first set was not enough. This is the part that makes it an agent rather than a pipeline.",
+    "milliseconds": 241.0,
+    "attempt": 2,
+    "originalQuestion": "How long do I have to send something back, and does it cost me anything to ship?",
+    "searchedFor": "shipping cost free delivery threshold",
+    "maxDistance": 0.6,
+    "topK": 8,
+    "candidates": [
+      {
+        "chunkId": "0199f0a1-1111-7000-8000-000000000002",
+        "documentId": "0199f0a1-2b3c-7d4e-8f50-a1b2c3d4e5f6",
+        "fileName": "store-policies.pdf",
+        "pageNumber": 1,
+        "text": "n the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day.\n\nDelivery outside the EU is quoted at checkout and depends on weight and destination. Import duties and customs charges are the responsibility of the recipient and are not included in the price shown at checkout.\n\nWarranty\n\nEvery product carries a twenty-four month warranty covering manufacturing defects. Damage caused by misuse, unauthorised repair, or ordinary wear is not covered, and neither is damage caused by using a product with accessories we did not supply.\n\nTo make a warranty claim, contact support with your order number and a description of the fault. We will normally ask for photographs before arranging a return. Where a fault is confirmed we repair or replace the item at our option; where repair and replacement are both impractical we refund the original purchase price.\n\nThe warranty is transferable if the product is sold or given to somebody else, and runs from the date of the original purchase rather than from the date of transfer.\n\nSupport",
+        "distance": 0.1876,
+        "accepted": true
+      },
+      {
+        "chunkId": "0199f0a1-1111-7000-8000-000000000001",
+        "documentId": "0199f0a1-2b3c-7d4e-8f50-a1b2c3d4e5f6",
+        "fileName": "store-policies.pdf",
+        "pageNumber": 1,
+        "text": "Refunds\n\nOrders may be returned within thirty days of delivery for a full refund, provided the item is in the condition it arrived in. After thirty days we may offer store credit at our discretion, but no refund is available. Items returned without their original packaging are assessed individually, and a restocking fee of up to fifteen percent may be deducted from the amount returned to you.\n\nMade-to-order and personalised items cannot be returned unless they arrived damaged or differ from what was ordered. This does not affect your statutory rights.\n\nShipping\n\nDelivery is free on orders over fifty euros. Below that threshold a flat rate of four euros ninety applies, regardless of destination within the EU. Orders placed before two in the afternoon on a working day are dispatched the same day; anything later goes out the following working day.",
+        "distance": 0.6104,
+        "accepted": false
+      }
+    ]
+  },
+  {
+    "kind": "answer",
+    "title": "Answer",
+    "explanation": "The answer is written from the retrieved passages, and every claim points back at the passage that supports it. If the passages had said nothing useful, the correct answer would have been to say so rather than to fill the gap.",
+    "milliseconds": 1930.0,
+    "answer": "You have thirty days from delivery to return an order for a full refund; after that the most you can expect is store credit, and only at the seller's discretion (store-policies.pdf, p. 1).\n\nShipping is free if the order came to more than fifty euros. Under that, delivery is a flat four euros ninety anywhere in the EU (store-policies.pdf, p. 1).",
+    "searchCount": 2,
+    "citedChunkIds": [
+      "0199f0a1-1111-7000-8000-000000000001",
+      "0199f0a1-1111-7000-8000-000000000002"
+    ]
+  }
+]

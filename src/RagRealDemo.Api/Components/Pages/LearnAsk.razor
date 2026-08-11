@@ -1,0 +1,211 @@
+@page "/learn/ask"
+@page "/learn/ask/{TraceId:guid}"
+@rendermode InteractiveServer
+@inject RagApiClient Api
+
+<PageTitle>Asking a question</PageTitle>
+
+<header class="learn-header">
+    <a class="back" href="/learn">← How RAG works</a>
+    <h1>Asking a question</h1>
+    <p>
+        Nothing here is scripted. The agent decides whether to search, what to search for, and
+        whether one search was enough.
+    </p>
+</header>
+
+@if (TraceId is null)
+{
+    <section class="starter">
+        <div class="ask">
+            <textarea @bind="_question" @bind:event="oninput" rows="3"
+                      placeholder="Ask something your documents can answer…"></textarea>
+            <button @onclick="AskAsync" disabled="@CannotAsk">
+                @(_running ? "Working…" : "Ask and watch")
+            </button>
+        </div>
+
+        <p class="hint">
+            For the clearest demonstration, ask something that needs two lookups — "compare X
+            and Y" — and watch the agent search twice.
+        </p>
+
+        <div class="fallbacks">
+            <button class="secondary" @onclick="PlayRecordedAsync" disabled="@_running">Play a recorded example</button>
+            <p class="hint">
+                The recorded example shows a question that took two searches. It needs nothing
+                running — no database, no API key, no network.
+            </p>
+        </div>
+
+        @if (_error is not null)
+        {
+            <p class="note error">@_error</p>
+        }
+    </section>
+}
+
+@if (_stages.Count != 0)
+{
+    <StageStepper Stages="_stages" Selected="_selected" SelectedChanged="OnStageSelected" Pending="_running" />
+
+    <section class="stage">
+        <h2>@Current.Title</h2>
+        <p class="explanation">@Current.Explanation</p>
+
+        @if (Current is QuestionStage question)
+        {
+            <blockquote class="asked">@question.Question</blockquote>
+        }
+        else if (Current is ToolCallStage call)
+        {
+            <div class="rewrite">
+                <div>
+                    <h4>You asked</h4>
+                    <blockquote>@call.OriginalQuestion</blockquote>
+                </div>
+                <div>
+                    <h4>It searched for</h4>
+                    <blockquote class="searched">@call.SearchedFor</blockquote>
+                </div>
+            </div>
+
+            <p class="caption">
+                @call.Candidates.Count(c => c.Accepted) of @call.Candidates.Count nearest passages
+                passed the threshold and were handed to the agent.
+            </p>
+
+            <DistanceBars Candidates="call.Candidates" MaxDistance="call.MaxDistance" />
+
+            @if (_projection is { } projection && projection.Points.Count != 0)
+            {
+                <h4>The same thing, as a picture</h4>
+                <VectorScatter Points="projection.Points"
+                               Query="projection.Query"
+                               Highlighted="AcceptedIds(call)"
+                               FirstShare="projection.FirstShare"
+                               SecondShare="projection.SecondShare"
+                               Caveat="@projection.Caveat" />
+            }
+        }
+        else if (Current is AnswerStage answer)
+        {
+            <dl class="facts">
+                <dt>Searches made</dt><dd>@answer.SearchCount</dd>
+                <dt>Passages cited</dt><dd>@answer.CitedChunkIds.Count</dd>
+            </dl>
+
+            <article class="answer">@answer.Answer</article>
+
+            @if (_citations.Count != 0)
+            {
+                <h4>Grounded in</h4>
+                @foreach (var citation in _citations)
+                {
+                    <figure>
+                        <figcaption>@citation.FileName, p. @citation.PageNumber <span>distance @citation.Distance</span></figcaption>
+                        <blockquote>@citation.Excerpt</blockquote>
+                    </figure>
+                }
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter]
+    public Guid? TraceId { get; set; }
+
+    private List<TraceStage> _stages = [];
+    private List<Citation> _citations = [];
+    private Projection? _projection;
+    private string _question = "";
+    private string? _error;
+    private int _selected;
+    private bool _running;
+
+    private TraceStage Current => _stages[Math.Clamp(_selected, 0, _stages.Count - 1)];
+
+    private bool CannotAsk => _running || string.IsNullOrWhiteSpace(_question);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (TraceId is { } id)
+        {
+            var trace = await Api.GetAskTraceAsync(id, CancellationToken.None);
+            _stages = trace?.Stages.ToList() ?? [];
+            _selected = 0;
+        }
+    }
+
+    private async Task AskAsync()
+    {
+        _running = true;
+        _error = null;
+        _stages = [];
+        _citations = [];
+        _selected = 0;
+
+        try
+        {
+            await foreach (var update in Api.AskAsync(_question, null, CancellationToken.None))
+            {
+                switch (update)
+                {
+                    case AnswerUpdate.Stage stage:
+                        _stages.Add(stage.Recorded);
+
+                        // Advance with the run only while the viewer is riding the front of it.
+                        if (_selected == _stages.Count - 2)
+                        {
+                            _selected = _stages.Count - 1;
+                        }
+
+                        break;
+                    case AnswerUpdate.Citations citations:
+                        _citations = citations.Sources.ToList();
+                        break;
+                    case AnswerUpdate.Failed failure:
+                        _error = failure.Message;
+                        break;
+                }
+
+                StateHasChanged();
+            }
+
+            // Fetched after the answer rather than before: the projection is a whole-corpus
+            // computation, and doing it up front would delay the part people came to see.
+            _projection = await Api.GetProjectionAsync(null, _question, CancellationToken.None);
+            _selected = 0;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private async Task PlayRecordedAsync()
+    {
+        try
+        {
+            _stages = (await Api.GetCannedTraceAsync("canned-ask-trace.json", CancellationToken.None)).ToList();
+            _citations = [];
+            _projection = null;
+            _selected = 0;
+            _error = null;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void OnStageSelected(int index) => _selected = index;
+
+    private static IReadOnlySet<Guid> AcceptedIds(ToolCallStage call) =>
+        call.Candidates.Where(c => c.Accepted).Select(c => c.ChunkId).ToHashSet();
+}

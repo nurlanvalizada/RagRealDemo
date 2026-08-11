@@ -1,0 +1,351 @@
+@page "/learn/ingest"
+@page "/learn/ingest/{DocumentId:guid}"
+@rendermode InteractiveServer
+@inject RagApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Putting a document in</PageTitle>
+
+<header class="learn-header">
+    <a class="back" href="/learn">← How RAG works</a>
+    <h1>Putting a document in</h1>
+    <p>Upload a file and watch what happens to it, or replay a document already in the corpus.</p>
+</header>
+
+@if (_stages.Count == 0)
+{
+    <section class="starter">
+        <div class="upload">
+            <InputFile OnChange="OnFileChosen" accept=".pdf,.txt,.md" />
+            <button @onclick="UploadAsync" disabled="@CannotUpload">
+                @(_uploading ? "Uploading…" : "Ingest and watch")
+            </button>
+        </div>
+
+        @if (_message is not null)
+        {
+            <p class="note @(_failed ? "error" : "")">@_message</p>
+        }
+
+        <div class="fallbacks">
+            <button class="secondary" @onclick="LoadSampleAsync" disabled="@_uploading">Use the sample document</button>
+            <button class="secondary" @onclick="PlayRecordedAsync" disabled="@_uploading">Play a recorded example</button>
+            <p class="hint">
+                The recorded example needs nothing running — no database, no API key, no network.
+                It is here for the demonstration where something else has already failed.
+            </p>
+        </div>
+
+        @if (_documents.Count != 0)
+        {
+            <h3>Or replay one already ingested</h3>
+            <ul class="traces">
+                @foreach (var document in _documents)
+                {
+                    <li>
+                        <a href="/learn/ingest/@document.Id">
+                            <span class="title">@document.FileName</span>
+                            <span class="when">@document.ChunkCount chunk(s)</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+else
+{
+    <StageStepper Stages="_stages" Selected="_selected" SelectedChanged="OnStageSelected" Pending="_running" />
+
+    <section class="stage">
+        <h2>@Current.Title</h2>
+        <p class="explanation">@Current.Explanation</p>
+
+        @if (Current is FingerprintStage fingerprint)
+        {
+            <dl class="facts">
+                <dt>Outcome</dt><dd>@Describe(fingerprint.Outcome)</dd>
+                <dt>Size</dt><dd>@fingerprint.ByteSize.ToString("N0") bytes</dd>
+                <dt>Source id</dt><dd>@(fingerprint.SourceId ?? "none given")</dd>
+                <dt>Fingerprint</dt><dd class="mono">@fingerprint.ContentHash</dd>
+            </dl>
+        }
+        else if (Current is ExtractionStage extraction)
+        {
+            <dl class="facts">
+                <dt>Reader</dt><dd>@extraction.Extractor</dd>
+                <dt>Recovered</dt><dd>@extraction.TotalCharacters.ToString("N0") characters over @extraction.Pages.Count page(s)</dd>
+                <dt>Needed at least</dt><dd>@extraction.MinimumRequired characters</dd>
+            </dl>
+
+            @if (!extraction.HasTextLayer)
+            {
+                <p class="verdict bad">
+                    Almost nothing came back. This file is a picture of words, not words — a scan.
+                    It is rejected here rather than stored as a document that answers nothing.
+                </p>
+            }
+
+            @foreach (var sheet in extraction.Pages)
+            {
+                <section class="sheet">
+                    <h4>Page @sheet.PageNumber</h4>
+                    <pre class="text">@sheet.Text</pre>
+                </section>
+            }
+        }
+        else if (Current is ChunkingStage chunking)
+        {
+            <dl class="facts">
+                <dt>Target size</dt><dd>@chunking.MaxCharacters characters</dd>
+                <dt>Overlap</dt><dd>@chunking.OverlapCharacters characters</dd>
+                <dt>Produced</dt><dd>@chunking.Chunks.Count passage(s)</dd>
+            </dl>
+
+            <ChunkMap Pages="ExtractedPages" Chunks="chunking.Chunks" Selected="_highlightedChunk" />
+
+            <div class="chunk-list">
+                @foreach (var chunk in chunking.Chunks)
+                {
+                    <button type="button"
+                            class="@ChunkButtonClass(chunk.Ordinal)"
+                            @onclick="() => Highlight(chunk.Ordinal)">
+                        <span class="ordinal">#@chunk.Ordinal</span>
+                        <span class="where">p. @chunk.PageNumber · @chunk.Length chars · @chunk.OverlapLength repeated</span>
+                    </button>
+                }
+            </div>
+        }
+        else if (Current is EmbeddingStage embedding)
+        {
+            <dl class="facts">
+                <dt>Model</dt><dd>@embedding.Model</dd>
+                <dt>Numbers per passage</dt><dd>@embedding.Dimensions</dd>
+                <dt>Requests</dt><dd>@embedding.BatchCount for @embedding.ChunkCount passage(s), @embedding.BatchSize at a time</dd>
+            </dl>
+
+            <blockquote class="sample">@embedding.SampleChunkText</blockquote>
+            <p class="caption">…becomes:</p>
+            <EmbeddingStrip Values="embedding.SampleVector" Dimensions="embedding.Dimensions" />
+        }
+        else if (Current is StorageStage storage)
+        {
+            <dl class="facts">
+                <dt>Status</dt><dd>@storage.Status</dd>
+                <dt>Passages stored</dt><dd>@storage.ChunkCount</dd>
+                <dt>Pages</dt><dd>@storage.PageCount</dd>
+            </dl>
+
+            @if (storage.FailureReason is not null)
+            {
+                <p class="verdict bad">@storage.FailureReason</p>
+            }
+            else
+            {
+                <p class="verdict good">
+                    The document can now be searched. Next: <a href="/learn/ask">ask it something</a>.
+                </p>
+            }
+        }
+    </section>
+}
+
+@code {
+    private const long MaxUploadBytes = 64 * 1024 * 1024;
+
+    [Parameter]
+    public Guid? DocumentId { get; set; }
+
+    private List<TraceStage> _stages = [];
+    private IReadOnlyList<DocumentSummary> _documents = [];
+    private IBrowserFile? _chosen;
+    private int _selected;
+    private int? _highlightedChunk;
+    private bool _running;
+    private bool _uploading;
+    private bool _failed;
+    private string? _message;
+
+    private TraceStage Current => _stages[Math.Clamp(_selected, 0, _stages.Count - 1)];
+
+    private bool CannotUpload => _chosen is null || _uploading;
+
+    private IReadOnlyList<TracedPage> ExtractedPages =>
+        _stages.OfType<ExtractionStage>().FirstOrDefault()?.Pages ?? [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (DocumentId is { } id)
+        {
+            var trace = await Api.GetIngestionTraceAsync(id, CancellationToken.None);
+            _stages = trace?.Stages.ToList() ?? [];
+            _selected = 0;
+            return;
+        }
+
+        _stages = [];
+        _documents = (await Api.ListDocumentsAsync(CancellationToken.None))
+            .Where(d => d.Status == IngestionStatus.Ready)
+            .ToList();
+    }
+
+    private void OnFileChosen(InputFileChangeEventArgs args)
+    {
+        _chosen = args.File;
+        _message = null;
+    }
+
+    private async Task UploadAsync()
+    {
+        if (_chosen is null)
+        {
+            return;
+        }
+
+        _uploading = true;
+        _failed = false;
+        _message = null;
+
+        try
+        {
+            await using var stream = _chosen.OpenReadStream(MaxUploadBytes);
+            var accepted = await Api.UploadAsync(stream, _chosen.Name, _chosen.ContentType, null, CancellationToken.None);
+
+            if (accepted is null)
+            {
+                _failed = true;
+                _message = "The upload was not accepted.";
+                return;
+            }
+
+            if (accepted.Outcome == IntakeOutcome.Duplicate)
+            {
+                // Nothing will be ingested, so nothing would stream. Replay what was recorded
+                // the first time this file went through instead of leaving an empty screen.
+                Navigation.NavigateTo($"/learn/ingest/{accepted.DocumentId}");
+                return;
+            }
+
+            await WatchAsync(accepted.DocumentId);
+        }
+        catch (Exception ex)
+        {
+            _failed = true;
+            _message = ex.Message;
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    private async Task LoadSampleAsync()
+    {
+        _uploading = true;
+        _failed = false;
+        _message = null;
+
+        try
+        {
+            var accepted = await Api.UploadSampleAsync("store-policies.md", CancellationToken.None);
+
+            if (accepted is null)
+            {
+                _failed = true;
+                _message = "The sample was not accepted.";
+            }
+            else if (accepted.Outcome == IntakeOutcome.Duplicate)
+            {
+                Navigation.NavigateTo($"/learn/ingest/{accepted.DocumentId}");
+            }
+            else
+            {
+                await WatchAsync(accepted.DocumentId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _failed = true;
+            _message = ex.Message;
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+
+    private async Task PlayRecordedAsync()
+    {
+        try
+        {
+            _stages = (await Api.GetCannedTraceAsync("canned-ingestion-trace.json", CancellationToken.None)).ToList();
+            _selected = 0;
+            _failed = false;
+            _message = null;
+        }
+        catch (Exception ex)
+        {
+            _failed = true;
+            _message = ex.Message;
+        }
+    }
+
+    private async Task WatchAsync(Guid documentId)
+    {
+        _running = true;
+        _stages = [];
+        _selected = 0;
+
+        try
+        {
+            await foreach (var stage in Api.WatchIngestionAsync(documentId, CancellationToken.None))
+            {
+                _stages.Add(stage);
+
+                // Follow along live, but only while the viewer has not taken control by
+                // stepping back — their position is theirs once they touch it.
+                if (_selected == _stages.Count - 2)
+                {
+                    _selected = _stages.Count - 1;
+                }
+
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            _running = false;
+
+            // The live stream can start after the run did. Whatever was missed is in the
+            // recording, so fall back to it rather than showing a partial walkthrough.
+            var recorded = await Api.GetIngestionTraceAsync(documentId, CancellationToken.None);
+            if (recorded is not null && recorded.Stages.Count > _stages.Count)
+            {
+                _stages = recorded.Stages.ToList();
+            }
+
+            _selected = 0;
+            StateHasChanged();
+        }
+    }
+
+    private void OnStageSelected(int index)
+    {
+        _selected = index;
+        _highlightedChunk = null;
+    }
+
+    private void Highlight(int ordinal) =>
+        _highlightedChunk = _highlightedChunk == ordinal ? null : ordinal;
+
+    private string ChunkButtonClass(int ordinal) =>
+        _highlightedChunk == ordinal ? "chunk selected" : "chunk";
+
+    private static string Describe(string outcome) => outcome switch
+    {
+        "Accepted" => "New to the corpus — these bytes had not been seen before",
+        "Duplicate" => "Byte-identical to a document already held, so nothing was re-indexed",
+        "Replaced" => "A new revision of an existing source id; the previous passages were dropped",
+        _ => "Resumed after a restart — the original decision was not recoverable"
+    };
+}

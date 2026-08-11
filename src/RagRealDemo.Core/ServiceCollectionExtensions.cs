@@ -12,6 +12,7 @@ using RagRealDemo.Core.Configuration;
 using RagRealDemo.Core.Ingestion;
 using RagRealDemo.Core.Persistence;
 using RagRealDemo.Core.Retrieval;
+using RagRealDemo.Core.Tracing;
 
 namespace RagRealDemo.Core;
 
@@ -53,6 +54,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IUploadStaging>(_ => new FileSystemUploadStaging());
         services.AddSingleton<IngestionQueue>();
+        services.AddSingleton<LiveTraceBus>();
         services.AddSingleton<SearchTrace>();
         services.AddSingleton<AgentSessionCache>(_ => new AgentSessionCache());
         services.AddSingleton<DocumentSearchTool>();

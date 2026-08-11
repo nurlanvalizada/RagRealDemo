@@ -3,7 +3,23 @@ using RagRealDemo.Core.Configuration;
 
 namespace RagRealDemo.Core.Ingestion;
 
-public readonly record struct TextChunk(int PageNumber, string Text);
+/// <summary>
+/// A chunk, and where it came from. <see cref="Start"/> and <see cref="Length"/> index into
+/// the page's extracted text, so <c>page.Text.Substring(Start, Length)</c> is exactly
+/// <see cref="Text"/> — which is what lets a chunk be drawn over the page it came from.
+/// </summary>
+/// <param name="OverlapLength">
+/// How many leading characters are repeated from the preceding chunk. The first chunk on a
+/// page has none.
+/// </param>
+public readonly record struct TextChunk(int PageNumber, string Text, int Start, int Length, int OverlapLength)
+{
+    /// <summary>One past the last character this chunk covers.</summary>
+    public int End => Start + Length;
+
+    /// <summary>Where this chunk's own content begins, past any repeated overlap.</summary>
+    public int CoreStart => Start + OverlapLength;
+}
 
 /// <summary>
 /// Splits extracted pages into retrievable chunks. A chunk never straddles a page
@@ -12,7 +28,7 @@ public readonly record struct TextChunk(int PageNumber, string Text);
 /// </summary>
 public sealed class PageAwareChunker(IOptions<ChunkingOptions> options)
 {
-    private static readonly string[] ParagraphSeparators = ["\r\n\r\n", "\n\n"];
+    private static readonly char[] SentenceEnds = ['.', '!', '?', '\n'];
 
     private readonly ChunkingOptions _options = options.Value;
 
@@ -22,16 +38,13 @@ public sealed class PageAwareChunker(IOptions<ChunkingOptions> options)
 
         foreach (var page in pages)
         {
-            foreach (var text in SplitPage(page.Text))
-            {
-                chunks.Add(new TextChunk(page.PageNumber, text));
-            }
+            chunks.AddRange(SplitPage(page.PageNumber, page.Text));
         }
 
         return chunks;
     }
 
-    private IEnumerable<string> SplitPage(string pageText)
+    private IEnumerable<TextChunk> SplitPage(int pageNumber, string pageText)
     {
         if (string.IsNullOrWhiteSpace(pageText))
         {
@@ -41,89 +54,158 @@ public sealed class PageAwareChunker(IOptions<ChunkingOptions> options)
         var max = _options.MaxCharacters;
         var overlap = Math.Min(_options.OverlapCharacters, max / 2);
 
-        // Prefer paragraph boundaries: packing whole paragraphs keeps a chunk's
-        // meaning intact far more often than slicing at a fixed offset does.
-        var paragraphs = pageText
-            .Split(ParagraphSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Trim())
-            .Where(p => p.Length > 0);
+        // Chunks are described as spans of the original page rather than as assembled
+        // strings. Everything downstream — the overlap, the visualisation — then falls out
+        // of arithmetic on offsets, and a chunk stays a verbatim slice of its page.
+        var cores = new List<(int Start, int End)>();
+        (int Start, int End)? pack = null;
 
-        var current = new System.Text.StringBuilder();
-
-        foreach (var paragraph in paragraphs)
+        foreach (var paragraph in ParagraphSpans(pageText))
         {
-            if (paragraph.Length > max)
+            if (paragraph.End - paragraph.Start > max)
             {
-                if (current.Length > 0)
+                if (pack is { } pending)
                 {
-                    yield return current.ToString();
-                    current.Clear();
+                    cores.Add(pending);
+                    pack = null;
                 }
 
-                foreach (var slice in SliceWithOverlap(paragraph, max, overlap))
-                {
-                    yield return slice;
-                }
-
+                cores.AddRange(SliceSpan(pageText, paragraph.Start, paragraph.End, max));
                 continue;
             }
 
-            if (current.Length > 0 && current.Length + paragraph.Length + 2 > max)
+            // Measured from the pack's start so the separators between paragraphs count
+            // toward the budget, because they are part of the text that gets embedded.
+            if (pack is { } open && paragraph.End - open.Start > max)
             {
-                var completed = current.ToString();
-                yield return completed;
-
-                current.Clear();
-                if (overlap > 0 && completed.Length > overlap)
-                {
-                    current.Append(completed[^overlap..]).Append("\n\n");
-                }
+                cores.Add(open);
+                pack = null;
             }
 
-            if (current.Length > 0)
-            {
-                current.Append("\n\n");
-            }
-
-            current.Append(paragraph);
+            pack = pack is { } current
+                ? (current.Start, paragraph.End)
+                : (paragraph.Start, paragraph.End);
         }
 
-        if (current.Length > 0)
+        if (pack is { } last)
         {
-            yield return current.ToString();
+            cores.Add(last);
+        }
+
+        for (var i = 0; i < cores.Count; i++)
+        {
+            var (coreStart, coreEnd) = cores[i];
+
+            // Overlap is simply the text immediately preceding this chunk. Taking it from
+            // the page rather than copying the previous chunk's tail is what keeps every
+            // chunk a contiguous slice.
+            var start = i == 0 ? coreStart : Math.Max(0, coreStart - overlap);
+
+            yield return new TextChunk(
+                pageNumber,
+                pageText[start..coreEnd],
+                start,
+                coreEnd - start,
+                coreStart - start);
         }
     }
 
-    /// <summary>Last resort for a paragraph that exceeds the budget on its own: slice it, preferring sentence ends.</summary>
-    private static IEnumerable<string> SliceWithOverlap(string text, int max, int overlap)
+    /// <summary>Paragraph spans, trimmed and with empties dropped, as offsets into the page.</summary>
+    private static IEnumerable<(int Start, int End)> ParagraphSpans(string text)
     {
-        var start = 0;
-        while (start < text.Length)
-        {
-            var length = Math.Min(max, text.Length - start);
-            var end = start + length;
+        var position = 0;
 
-            if (end < text.Length)
+        while (position < text.Length)
+        {
+            var (breakStart, resume) = NextParagraphBreak(text, position);
+
+            if (Trim(text, position, breakStart) is { } span)
             {
-                var breakPoint = text.LastIndexOfAny(['.', '!', '?', '\n'], end - 1, Math.Min(length, 200));
+                yield return span;
+            }
+
+            if (resume < 0)
+            {
+                yield break;
+            }
+
+            position = resume;
+        }
+    }
+
+    /// <summary>
+    /// Finds the next blank line. Matched by scanning rather than by searching for "\n\n",
+    /// because a CRLF blank line is "\r\n\r\n" and contains no such substring — PDFs and
+    /// Windows-authored text both produce them.
+    /// </summary>
+    private static (int BreakStart, int Resume) NextParagraphBreak(string text, int from)
+    {
+        for (var i = from; i < text.Length; i++)
+        {
+            if (text[i] != '\n')
+            {
+                continue;
+            }
+
+            var next = i + 1;
+            if (next < text.Length && text[next] == '\r')
+            {
+                next++;
+            }
+
+            if (next < text.Length && text[next] == '\n')
+            {
+                return (i, next + 1);
+            }
+        }
+
+        return (text.Length, -1);
+    }
+
+    /// <summary>
+    /// Last resort for a paragraph that exceeds the budget on its own: cut it into
+    /// contiguous spans, preferring to cut at a sentence end.
+    /// </summary>
+    private static IEnumerable<(int Start, int End)> SliceSpan(string text, int spanStart, int spanEnd, int max)
+    {
+        var start = spanStart;
+
+        while (start < spanEnd)
+        {
+            var end = Math.Min(start + max, spanEnd);
+
+            if (end < spanEnd)
+            {
+                var window = Math.Min(end - start, 200);
+                var breakPoint = text.LastIndexOfAny(SentenceEnds, end - 1, window);
                 if (breakPoint > start)
                 {
                     end = breakPoint + 1;
                 }
             }
 
-            var slice = text[start..end].Trim();
-            if (slice.Length > 0)
+            if (Trim(text, start, end) is { } span)
             {
-                yield return slice;
+                yield return span;
             }
 
-            if (end >= text.Length)
-            {
-                yield break;
-            }
-
-            start = Math.Max(end - overlap, start + 1);
+            start = end;
         }
+    }
+
+    /// <summary>Narrows a span past surrounding whitespace, or null if nothing is left.</summary>
+    private static (int Start, int End)? Trim(string text, int start, int end)
+    {
+        while (start < end && char.IsWhiteSpace(text[start]))
+        {
+            start++;
+        }
+
+        while (end > start && char.IsWhiteSpace(text[end - 1]))
+        {
+            end--;
+        }
+
+        return end > start ? (start, end) : null;
     }
 }

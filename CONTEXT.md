@@ -61,3 +61,17 @@ _Avoid_: Completion, response, result
 **Citation**:
 The link from a claim in an Answer back to the specific Chunk that supports it. An Answer without Citations is a guess.
 _Avoid_: Reference, source, footnote
+
+### Explaining
+
+**Trace**:
+A recording of one complete run — an Ingestion or a Query — kept so a person can walk through it afterwards. A Trace is written to be understood, not to be searched.
+_Avoid_: Log, audit, history, telemetry
+
+**Stage**:
+One step of a Trace, carrying what happened, how long it took, and an explanation of why the pipeline works that way.
+_Avoid_: Step, event, phase, span
+
+**Candidate**:
+A Chunk that a Search considered, whether or not it was close enough to be used. The rejected Candidates are what make the relevance threshold explicable.
+_Avoid_: Result, match, hit

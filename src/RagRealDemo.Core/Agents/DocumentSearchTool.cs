@@ -3,6 +3,8 @@ using System.Text;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using RagRealDemo.Core.Configuration;
 using RagRealDemo.Core.Retrieval;
 
 namespace RagRealDemo.Core.Agents;
@@ -12,7 +14,11 @@ namespace RagRealDemo.Core.Agents;
 /// filter — how many Chunks come back and how close they must be stay server-owned, so
 /// the Agent cannot widen its own net.
 /// </summary>
-public sealed class DocumentSearchTool(IServiceScopeFactory scopeFactory, SearchTrace trace, ILogger<DocumentSearchTool> logger)
+public sealed class DocumentSearchTool(
+    IServiceScopeFactory scopeFactory,
+    SearchTrace trace,
+    IOptions<RetrievalOptions> retrieval,
+    ILogger<DocumentSearchTool> logger)
 {
     public AIFunction Create() => AIFunctionFactory.Create(
         SearchDocumentsAsync,
@@ -35,8 +41,12 @@ public sealed class DocumentSearchTool(IServiceScopeFactory scopeFactory, Search
         using var serviceScope = scopeFactory.CreateScope();
         var search = serviceScope.ServiceProvider.GetRequiredService<ChunkSearch>();
 
-        var hits = await search.SearchAsync(query, scope, cancellationToken);
-        trace.Record(hits);
+        // Candidates rather than hits: the agent is handed only what passed the floor, but the
+        // trace keeps the near-misses too, because they are what make the floor understandable.
+        var candidates = await search.SearchCandidatesAsync(query, scope, cancellationToken);
+        var hits = candidates.Where(c => c.Accepted).Select(c => c.Hit).ToList();
+
+        trace.RecordSearch(query, scope, candidates, retrieval.Value.MaxDistance, retrieval.Value.TopK);
 
         logger.LogInformation("search_documents(\"{Query}\") returned {Count} passage(s)", query, hits.Count);
 

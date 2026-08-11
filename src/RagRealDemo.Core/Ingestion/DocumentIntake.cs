@@ -67,7 +67,7 @@ public sealed class DocumentIntake(RagDbContext db, IUploadStaging staging, Inge
         await db.SaveChangesAsync(cancellationToken);
 
         staging.Promote(staged.StagingId, document.Id);
-        await queue.EnqueueAsync(document.Id, cancellationToken);
+        await queue.EnqueueAsync(new IngestionRequest(document.Id, outcome), cancellationToken);
 
         return new IntakeResult(document.Id, outcome, document.Status);
     }

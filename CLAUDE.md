@@ -46,6 +46,15 @@ gets. Do not "optimise" it into a direct service call.
   `OpenAI__ApiKey` in the environment elsewhere.
 - **A `BackgroundService` that throws stops the host.** `IngestionWorker` resolves its
   dependencies inside its try block for that reason. Do not move that resolution out.
+- **`AsyncLocal` does not survive `yield return`.** An async iterator restores the execution
+  context on every yield. `RagAgent.AskAsync` runs the agent in a worker task feeding a
+  channel so `SearchTrace` survives the run; inlining it back into the iterator makes
+  citations silently empty.
+- **Never start a switch arm with a relational pattern in a `.razor` file.** Razor reads the
+  leading `<` as a tag and loses the rest of the file, reporting every `@code` member as an
+  undeclared local.
+- **Chunk offsets must index into the traced page text.** The chunk map is drawn from them;
+  if they drift, it draws confidently wrong boundaries. A test asserts the round trip.
 
 ## Testing
 

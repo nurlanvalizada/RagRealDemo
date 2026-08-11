@@ -31,6 +31,28 @@ Open the printed URL. Upload a PDF, wait for **Ready**, ask a question.
 
 Migrations are applied automatically on startup in Development only.
 
+## Teaching mode — `/learn`
+
+`/learn` is a walkthrough of this pipeline for people who have never built one. It is not an
+animation of an idea: every run of the real pipeline records a Trace, and `/learn` replays it
+a step at a time.
+
+**`/learn/ingest`** — fingerprint and the dedupe decision, the recovered text, then **the page
+with its chunk boundaries drawn over it**, overlap regions in their own colour. Then the
+embedding: batch counts, and the opening values of a real vector.
+
+**`/learn/ask`** — the question, then the agent's own search wording next to it, then every
+candidate with its distance, **including the ones the threshold rejected**. If the agent
+searches again, that appears as another step. Then the answer and its citations.
+
+Relevance is shown twice on purpose. The distance bars are the honest picture — real numbers,
+nothing transformed. The scatter plot is 1536 dimensions crushed into two, which throws most
+of the difference away, so it renders with that stated on it and is never the explanation for
+why something was retrieved.
+
+Both walkthroughs offer **"play a recorded example"**, which needs no database, no API key and
+no network — for the demonstration where something else has already failed.
+
 ## API
 
 | | |
@@ -40,7 +62,12 @@ Migrations are applied automatically on startup in Development only.
 | `GET /api/documents/{id}` | one document's status |
 | `DELETE /api/documents/{id}` | removes the document and its chunks |
 | `POST /api/search` | `{ query, documentId? }` → passages. Evidence only, no model call beyond the embedding |
-| `POST /api/ask` | `{ question, conversationId? }` → SSE: `token` events, then one `citations` event |
+| `POST /api/ask` | `{ question, conversationId? }` → SSE: `stage` and `token` events, then `citations` |
+| `GET /api/learn/traces` | every recorded run, newest first |
+| `GET /api/learn/traces/ingestion/{documentId}` | the recording of one ingestion |
+| `GET /api/learn/traces/ask/{id}` | the recording of one question |
+| `GET /api/learn/projection?query=` | chunk embeddings flattened to two dimensions (lossy) |
+| `GET /api/documents/{id}/trace/stream` | SSE, an ingestion's stages as they happen |
 
 `POST /api/search` exists so retrieval can be judged without the LLM in the way. When an
 answer is wrong, that endpoint tells you whether retrieval or the agent is at fault.

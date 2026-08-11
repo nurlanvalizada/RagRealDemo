@@ -7,6 +7,7 @@ using RagRealDemo.Core.Documents;
 using RagRealDemo.Core.Ingestion;
 using RagRealDemo.Core.Persistence;
 using RagRealDemo.Core.Retrieval;
+using RagRealDemo.Core.Tracing;
 using Shouldly;
 
 namespace RagRealDemo.Tests;
@@ -50,6 +51,47 @@ public class IngestionAndSearchTests(PostgresFixture postgres) : IDisposable
         hits[0].Text.ShouldContain("refund");
         hits[0].FileName.ShouldBe("policies.md");
         hits[0].PageNumber.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Ingestion_records_a_replayable_trace()
+    {
+        var documentId = await IngestAsync(Corpus + "\n\nA line unique to the trace test.", "traced.md");
+
+        await using var db = postgres.CreateContext();
+        var record = await db.IngestionTraces.SingleAsync(t => t.DocumentId == documentId);
+        var stages = record.Stages();
+
+        stages.Select(s => s.Title).ShouldBe(["Fingerprint", "Extraction", "Chunking", "Embedding", "Storage"]);
+        stages.ShouldAllBe(s => s.Explanation.Length > 0);
+
+        var extraction = stages.OfType<ExtractionStage>().Single();
+        var chunking = stages.OfType<ChunkingStage>().Single();
+
+        // The whole visualisation rests on this: chunk offsets must index into the page text
+        // the trace stored. If they drift apart, every boundary drawn on screen is fiction.
+        foreach (var chunk in chunking.Chunks)
+        {
+            var page = extraction.Pages.Single(p => p.PageNumber == chunk.PageNumber);
+            page.Text.Substring(chunk.Start, chunk.Length).ShouldBe(chunk.Text);
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_ingestion_still_records_its_trace()
+    {
+        // Distinct bytes from the other too-short fixture: identical content would dedupe to
+        // that test's document, whose staged upload has already been discarded.
+        var documentId = await IngestAsync("a scan", "scanned-traced.md");
+
+        await using var db = postgres.CreateContext();
+        var stages = (await db.IngestionTraces.SingleAsync(t => t.DocumentId == documentId)).Stages();
+
+        // A scanned PDF is the most instructive failure here, so the run that rejects one
+        // has to be replayable — it stops after Extraction and says why.
+        stages.Select(s => s.Title).ShouldBe(["Fingerprint", "Extraction", "Storage"]);
+        stages.OfType<ExtractionStage>().Single().HasTextLayer.ShouldBeFalse();
+        stages.OfType<StorageStage>().Single().Status.ShouldBe("Failed");
     }
 
     [Fact]
@@ -158,12 +200,13 @@ public class IngestionAndSearchTests(PostgresFixture postgres) : IDisposable
             new PageAwareChunker(chunking),
             _embeddings,
             _staging,
+            new LiveTraceBus(),
             chunking,
             Options.Create(new EmbeddingOptions()),
             Options.Create(new OpenAIOptions()),
             NullLogger<DocumentIngestor>.Instance);
 
-        await ingestor.IngestAsync(documentId, CancellationToken.None);
+        await ingestor.IngestAsync(new IngestionRequest(documentId, IntakeOutcome.Accepted), CancellationToken.None);
     }
 
     /// <summary>

@@ -1,0 +1,95 @@
+@using RagRealDemo.Core.Tracing
+
+@*
+    Draws the chunk boundaries directly onto the page they were cut from. This is the one
+    picture that makes chunking stop being an abstraction: you can see where a cut landed,
+    and you can see the overlap region belonging to two passages at once.
+*@
+
+<div class="chunk-map">
+    <div class="legend">
+        <span class="swatch even"></span> chunk
+        <span class="swatch odd"></span> next chunk
+        <span class="swatch overlap"></span> overlap — belongs to both
+    </div>
+
+    @* The loop variable must not be called "page": Razor reads "@page" as the routing directive. *@
+    @foreach (var sheet in Pages)
+    {
+        var chunks = Chunks.Where(c => c.PageNumber == sheet.PageNumber).OrderBy(c => c.Start).ToList();
+
+        <section class="sheet">
+            <h4>Page @sheet.PageNumber <span>@sheet.Text.Length characters, @chunks.Count chunk(s)</span></h4>
+            <pre class="text">@foreach (var segment in Segments(sheet, chunks))
+{<span class="@segment.Class @(Selected is { } s && segment.Owners.Contains(s) ? "selected" : "")"
+       title="@Describe(segment)">@segment.Text</span>}</pre>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TracedPage> Pages { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TracedChunk> Chunks { get; set; } = [];
+
+    /// <summary>Ordinal of the chunk to emphasise, if any.</summary>
+    [Parameter]
+    public int? Selected { get; set; }
+
+    private sealed record Segment(string Text, string Class, IReadOnlyList<int> Owners);
+
+    /// <summary>
+    /// Cuts the page at every chunk edge, then colours each piece by how many chunks cover
+    /// it. A piece covered twice is overlap — the repeated text — and gets its own colour.
+    /// </summary>
+    private static IEnumerable<Segment> Segments(TracedPage page, List<TracedChunk> chunks)
+    {
+        if (chunks.Count == 0)
+        {
+            yield return new Segment(page.Text, "gap", []);
+            yield break;
+        }
+
+        var edges = new SortedSet<int> { 0, page.Text.Length };
+        foreach (var chunk in chunks)
+        {
+            edges.Add(Math.Clamp(chunk.Start, 0, page.Text.Length));
+            edges.Add(Math.Clamp(chunk.Start + chunk.Length, 0, page.Text.Length));
+        }
+
+        var boundaries = edges.ToList();
+
+        for (var i = 0; i < boundaries.Count - 1; i++)
+        {
+            var start = boundaries[i];
+            var end = boundaries[i + 1];
+            if (end <= start)
+            {
+                continue;
+            }
+
+            var owners = chunks
+                .Where(c => c.Start < end && c.Start + c.Length > start)
+                .Select(c => c.Ordinal)
+                .ToList();
+
+            var cssClass = owners.Count switch
+            {
+                0 => "gap",
+                1 => owners[0] % 2 == 0 ? "even" : "odd",
+                _ => "overlap"
+            };
+
+            yield return new Segment(page.Text[start..end], cssClass, owners);
+        }
+    }
+
+    private static string Describe(Segment segment) => segment.Owners.Count switch
+    {
+        0 => "Not in any chunk — trimmed whitespace between passages",
+        1 => $"Chunk {segment.Owners[0]}",
+        _ => $"Repeated in chunks {string.Join(" and ", segment.Owners)}"
+    };
+}

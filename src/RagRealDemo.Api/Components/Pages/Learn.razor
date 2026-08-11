@@ -1,0 +1,86 @@
+@page "/learn"
+@rendermode InteractiveServer
+@inject RagApiClient Api
+
+<PageTitle>How RAG works</PageTitle>
+
+<article class="learn-intro">
+    <h1>How retrieval-augmented generation actually works</h1>
+
+    <p class="lede">
+        A language model has never read your documents and cannot remember them. RAG is the
+        arrangement that gets around this: your documents are cut into passages, each passage
+        is turned into numbers that describe its meaning, and when a question arrives the
+        passages closest in meaning are fetched and handed to the model to answer from.
+    </p>
+
+    <p>
+        The two walkthroughs below are not animations of an idea. They are recordings of this
+        application doing the real thing to real files, replayed one step at a time.
+    </p>
+
+    <div class="paths">
+        <a class="path" href="/learn/ingest">
+            <h2>Putting a document in</h2>
+            <p>
+                Fingerprinting, text extraction, where the cuts land, and what a passage looks
+                like once it has become a vector.
+            </p>
+            <span class="go">Walk through an ingestion →</span>
+        </a>
+
+        <a class="path" href="/learn/ask">
+            <h2>Asking a question</h2>
+            <p>
+                Watch the agent decide whether to search, choose its own wording, weigh what
+                came back, and search again when the first attempt was thin.
+            </p>
+            <span class="go">Walk through a question →</span>
+        </a>
+    </div>
+
+    <h3>Recorded runs</h3>
+
+    @if (_traces.Count == 0)
+    {
+        <p class="note">Nothing recorded yet. Ingest a document or ask a question, and it will appear here.</p>
+    }
+    else
+    {
+        <ul class="traces">
+            @foreach (var trace in _traces)
+            {
+                <li>
+                    <a href="@Link(trace)">
+                        <span class="kind @trace.Kind">@trace.Kind</span>
+                        <span class="title">@trace.Title</span>
+                        <span class="when">@trace.CreatedAt.LocalDateTime.ToString("g")</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+
+    <p class="note"><a href="/">Back to the plain working app</a></p>
+</article>
+
+@code {
+    private IReadOnlyList<TraceSummary> _traces = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _traces = await Api.ListTracesAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // The landing page must still render with no database behind it — a talk where
+            // the container failed to start is exactly when this page has to work.
+            _traces = [];
+        }
+    }
+
+    private static string Link(TraceSummary trace) =>
+        trace.Kind == "ingestion" ? $"/learn/ingest/{trace.Id}" : $"/learn/ask/{trace.Id}";
+}

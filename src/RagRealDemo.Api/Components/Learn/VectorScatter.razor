@@ -1,0 +1,70 @@
+@*
+    The seductive picture. It is 1536 dimensions crushed into 2, which throws away most of
+    what distinguishes these passages, so it is drawn with its own disclaimer attached and is
+    never the explanation for why something was retrieved. DistanceBars is that explanation.
+*@
+
+<div class="scatter">
+    @if (Points.Count < 2)
+    {
+        <p class="empty">Not enough chunks yet to draw a spread.</p>
+    }
+    else
+    {
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Chunks projected onto two dimensions">
+            @foreach (var point in Points)
+            {
+                var (x, y) = Place(point.X, point.Y);
+                <circle cx="@x.ToString("0.##")" cy="@y.ToString("0.##")" r="1.1"
+                        class="point @(Highlighted.Contains(point.ChunkId) ? "highlighted" : "")">
+                    <title>@point.FileName, p. @point.PageNumber</title>
+                </circle>
+            }
+
+            @if (Query is { } query)
+            {
+                var (qx, qy) = Place(query.X, query.Y);
+                <circle cx="@qx.ToString("0.##")" cy="@qy.ToString("0.##")" r="1.8" class="query">
+                    <title>your question</title>
+                </circle>
+            }
+        </svg>
+
+        <p class="footnote warning">@Caveat</p>
+        <p class="footnote">
+            These two directions carry @((FirstShare + SecondShare).ToString("P0")) of the variation
+            in this corpus. The rest — most of it — is not on this page.
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ProjectedPoint> Points { get; set; } = [];
+
+    [Parameter]
+    public ProjectedPoint? Query { get; set; }
+
+    [Parameter]
+    public IReadOnlySet<Guid> Highlighted { get; set; } = new HashSet<Guid>();
+
+    [Parameter]
+    public double FirstShare { get; set; }
+
+    [Parameter]
+    public double SecondShare { get; set; }
+
+    [Parameter]
+    public string Caveat { get; set; } = "";
+
+    private (double X, double Y) Place(double x, double y)
+    {
+        var xs = Points.Select(p => p.X).Concat(Query is null ? [] : [Query.X]).ToList();
+        var ys = Points.Select(p => p.Y).Concat(Query is null ? [] : [Query.Y]).ToList();
+
+        return (Scale(x, xs.Min(), xs.Max()), 100 - Scale(y, ys.Min(), ys.Max()));
+    }
+
+    private static double Scale(double value, double min, double max) =>
+        max - min <= double.Epsilon ? 50 : 6 + (value - min) / (max - min) * 88;
+}

@@ -97,6 +97,39 @@ Fixed, but worth knowing why it can happen at all: once SSE headers are on the w
 response can no longer become a 500. `AskEndpoints.Stream` enumerates by hand and emits a
 distinct `error` event so failures reach the UI instead of looking like a short answer.
 
+## A Razor component reports every `@code` member as an undeclared local
+
+```
+error CS0841: Cannot use local variable 'Stages' before it is declared
+```
+
+Repeated for every parameter and method in the file. The members are fine; Razor stopped
+parsing partway up and emitted the rest of the file into the render method.
+
+The cause is usually a `<` where Razor expects markup to begin. The one that cost time here
+was a **relational pattern at the start of a switch arm** inside `@code`:
+
+```csharp
+private static string Format(double ms) => ms switch
+{
+    < 1 => "under 1 ms",   // Razor reads this "<" as the start of a tag
+    ...
+};
+```
+
+Rewrite it as `if`/`else` or a ternary. The error points nowhere near the line responsible, so
+bisect by cutting the file down rather than reading the reported location.
+
+## Citations are empty and no searches are recorded
+
+`SearchTrace` holds its per-run state in an `AsyncLocal`. An async iterator restores the
+execution context every time it yields, so a value written inside an iterator is discarded at
+the first `yield return` — silently, taking every recorded search and citation with it.
+
+`RagAgent.AskAsync` therefore runs the agent in a worker task that writes to a channel, and
+only the channel is iterated. If you ever inline that back into the iterator "for simplicity",
+citations go quietly empty again and nothing fails loudly.
+
 ## The app starts, then shuts down with "relation does not exist"
 
 Migrations are applied on startup **in Development only**. Running with
